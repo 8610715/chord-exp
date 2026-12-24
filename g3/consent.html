@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同意書</title>
+<link rel="stylesheet" href="common.css">
+</head>
+<body>
+<main>
+  <p><a href="explain.html">← 説明書に戻る</a></p>
+  <h1>同意書</h1>
+  <p>電気通信大学長　殿</p>
+  <p><b>研究課題名「調性感を活用した音高認知訓練に関する研究」</b><br>（管理番号　H25053）</p>
+  <p>私は上記研究への参加にあたり、下記の説明文書の記載事項について説明を受け、これを十分に理解しましたので本研究の研究対象者となることに同意します。</p>
+  <p>※もう一度，同意説明書をご覧になりたい場合は，こちらを<a href="explain.html">クリック</a>して下さい．</p>
+  <p><b>同意いただける場合は，全項目にチェックをお願いします．</b></p>
+  <div id="items"></div>
+  <p>※本同意書は研究終了後5年間保管された後、復元不可能な形で適切に廃棄いたします。</p>
+  <p id="msg" role="status"></p>
+  <div class="bar">
+    <span class="sub" id="count"></span>
+    <button class="primary" id="go" disabled>実験に進む →</button>
+  </div>
+</main>
+<script src="../config.js"></script>
+<script>
+{
+const ITEMS=['研究の概要','研究協力の自由','健康被害の危険性','研究によりあなたに生じる利益および不利益','個人情報の保護および収集した試料・情報の取扱い','研究結果の公表','収集した試料・情報の二次利用について','謝礼および金銭的負担について','研究から生じる知的財産権の帰属','研究の資金源および利益相反について','その他'];
+const GROUP=3, APP='chord_main_v1';
+const box=document.getElementById('items'), go=document.getElementById('go'), msg=document.getElementById('msg'), count=document.getElementById('count');
+let pid=''; try{ pid=(localStorage.getItem('pilot:pid')||'').trim(); }catch(e){}
+if(!pid){ location.replace('index.html'); }
+ITEMS.forEach((t,i)=>{ const l=document.createElement('label'); l.className='check';
+  l.innerHTML='<input type="checkbox"><span></span>'; l.querySelector('span').textContent=`${i+1}. ${t}`; box.appendChild(l); });
+const cbs=[...box.querySelectorAll('input')];
+const upd=()=>{ const n=cbs.filter(c=>c.checked).length; go.disabled=n<ITEMS.length; count.textContent=`${n} / ${ITEMS.length} 項目にチェック`; };
+cbs.forEach(c=>c.addEventListener('change',upd)); upd();
+let gas=window.GAS_URL_DEFAULT||''; try{ gas=(JSON.parse(localStorage.getItem(APP+':cfg')||'{}').gas)||gas; }catch(e){}
+go.addEventListener('click',async()=>{
+  if(cbs.some(c=>!c.checked)) return;
+  go.disabled=true; msg.textContent='記録しています…';
+  const now=new Date().toISOString(); let explained=''; try{ explained=localStorage.getItem(APP+':explained:'+pid)||''; }catch(e){}
+  const rec={pid,group:GROUP,explained_at:explained,consent_at:now,items:ITEMS.length,ua:navigator.userAgent};
+  try{ localStorage.setItem(APP+':consent:'+pid, JSON.stringify(rec)); }catch(e){}
+  const header='participant,group,explained_at,consent_at,items_checked,user_agent';
+  const csv=[pid,GROUP,explained,now,ITEMS.length,'"'+navigator.userAgent.replace(/"/g,'""')+'"'].join(',')+'\n';
+  if(gas){ try{ await fetch(gas,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({group:GROUP,filename:`g${GROUP}_consent_${pid}.csv`,header,csv})}); }catch(e){} }
+  location.href='index.html';
+});
+}
+</script>
+</body>
+</html>

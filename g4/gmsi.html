@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>事前アンケート（Gold-MSI）</title>
+<meta name="claude:search" content="Goldsmiths Musical Sophistication Index 日本語版の39問に、1問ずつ答える質問紙アプリ。大きな選択肢ボタンをタップすると次の質問へ進み、最後に下位尺度の得点とCSVが出る。白い背景のシンプルな1列の画面。">
+<style>
+/* VOICE: 迷わず答えられる、静かな質問紙
+   IDEA: 1枚ずつめくる紙の質問票
+   PICTURE: 画面いっぱいの大きな選択肢ボタンの列
+   COLOUR and TYPE: 白地に濃い文字、選択中だけ青。Noto Sans JP
+   LAYOUT: 中央1列、上に進み具合、下に戻るボタン */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#1a1d23,#eceef2);--sub:light-dark(#5d6470,#a0a7b4);--line:light-dark(#d9dde3,#2c323b);--card:light-dark(#f5f7fa,#1b1f25);--acc:light-dark(#2457c5,#7ea4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Sans JP","Hiragino Sans",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+button,input{font:inherit}
+button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);color:#fff;border-color:transparent;font-weight:700;text-align:center}
+.hide{display:none!important}
+a{color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+h1{font-size:clamp(24px,5vw,30px);line-height:1.2;margin:8px 0 12px}
+.note{color:var(--sub);font-size:15px}
+label.f{display:block;font-weight:700;margin:18px 0 6px}
+input[type=text]{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg);color:var(--ink);font-size:17px}
+.back{display:inline-block;margin-bottom:8px;font-size:15px}
+</style>
+<section id="intro">
+  <a class="back" href="index.html" data-menu>← メニューに戻る</a>
+  <h1>事前アンケート</h1>
+  <p>音楽経験や音楽的な能力について、ご自身の評価をお尋ねします。全部で39問、10分ほどです。</p>
+  <p>正しい答えや間違った答えはありません。思ったとおりに、1問ずつ選んでください。選ぶと自動で次の質問に進みます。前の質問に戻って直すこともできます。</p>
+  <label class="f" for="pid">参加者ID</label>
+  <input type="text" id="pid" autocomplete="off" placeholder="実験者から伝えられたID">
+  <p id="idwarn" class="note" role="status"></p>
+  <p><button class="primary" id="start" style="width:100%">はじめる</button></p>
+  <p class="note">出典：Sadakata, M., et al. (2022). The Japanese translation of the Gold-MSI. <i>Musicae Scientiae</i>.</p>
+</section>
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--sub)}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:8px 0 22px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+#qtext{font-size:clamp(19px,4.5vw,23px);font-weight:700;line-height:1.5;margin:0 0 6px}
+#qhint{color:var(--sub);font-size:15px;margin:0 0 16px}
+#opts{display:grid;gap:8px}
+#opts button{display:flex;align-items:center;gap:12px;width:100%}
+#opts button b{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:15px}
+#opts button.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+#opts button.sel b{background:var(--acc);border-color:var(--acc);color:#fff}
+#opts.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.nav{display:flex;justify-content:space-between;margin-top:20px;gap:10px}
+</style>
+<section id="quiz" class="hide" aria-live="polite">
+  <div class="top"><span id="qnum"></span><span id="qsec"></span></div>
+  <div class="bar"><i id="prog"></i></div>
+  <p id="qtext"></p>
+  <p id="qhint"></p>
+  <div id="opts"></div>
+  <div class="nav"><button id="prev">← 前の質問</button><button id="next" class="hide">次へ →</button></div>
+</section>
+
+<style>
+#done h1{margin-top:20px}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--sub)}
+table{border-collapse:collapse;width:100%;margin:12px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right;font-size:15px}
+th:first-child,td:first-child{text-align:left}
+textarea{width:100%;min-height:160px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--ink)}
+</style>
+<section id="done" class="hide">
+  <h1>ご回答ありがとうございました</h1>
+  <p id="sendmsg" role="status">回答を保存しています…</p>
+  <p><a href="index.html" data-menu>メニューに戻る</a></p>
+  <details>
+    <summary>実験者用：得点と回答データ</summary>
+    <div id="scores"></div>
+    <p><button id="copy" class="primary">CSVをコピー</button> <span id="copymsg" class="note" role="status"></span></p>
+    <textarea id="csv" readonly aria-label="回答CSV"></textarea>
+  </details>
+</section>
+
+</main>
+<script src="../config.js"></script>
+<script>
+{
+// ---- 送信先（Google Apps Script のウェブアプリURL）。本実験アプリの実験者設定で入れたURLを使う。空なら送信せずCSVのコピーのみ ----
+let GAS_URL = window.GAS_URL_DEFAULT || '';
+try{ GAS_URL = (JSON.parse(localStorage.getItem('chord_main_v1:cfg')||'{}').gas)||GAS_URL; }catch(e){}
+
+const $ = id => document.getElementById(id);
+const L7 = ['全くあてはまらない','ほとんどあてはまらない','あまりあてはまらない','どちらでもない','わりとあてはまる','よくあてはまる','実によくあてはまる'];
+const Q = [
+ '自由時間のほとんどを、音楽に関することに使う',
+ 'ゾクゾクするような（もしくは鳥肌が立つような）音楽を聴きたいと思うことがある',
+ 'インターネットのブログや掲示板に音楽に関する情報を書くのが楽しい',
+ '知らないメロディーを誰かが歌い始めた時、たいていの場合は一緒に歌うことができる',
+ '歌っている人がうまいかどうか、的確に判断ができる',
+ '聴こえてきた曲が初めて聴く曲かどうかがすぐにわかる',
+ '暗譜で演奏することができる（歌を含む）',
+ '馴染みのない音楽を耳にすると、それについてもっと知りたいと思う',
+ '音楽を聴いてもほとんど感情が揺さぶられない',
+ '知っている曲のメロディーにぴったり合わせて歌うことができる',
+ '知っている曲をアーティストがどこか間違って演奏しても、なかなか気づけない',
+ '同じ曲の違う演奏を聴いたとき、その違いについて比べたり話すことができる',
+ 'よく知っている曲でも、いつもと違うやり方で演奏されたり別の人が演奏していると、その曲だとわからないことがある',
+ '自分の音楽的才能や音楽演奏を褒められたことがない',
+ 'よく、音楽に関連した情報をインターネットで検索したり読んだりする',
+ 'やる気を出すために、特定の音楽をかけることがよくある',
+ '誰かが私の知っている曲を歌っていても、ハモるのはとても難しい',
+ '他の人の歌や演奏が本来のビートからずれていることがわかる',
+ '聴こえてきた曲の特徴を説明することができる',
+ '音楽を聴いたときに湧き上がる感情について話すことができる',
+ '自由に使えるお金を、音楽のためには使わない',
+ '他の人の歌や、演奏の音が外れているかどうかわかる',
+ '自分が歌っているときに、音の高さがあっているかどうか自信がない',
+ '音楽は私にとって一種の中毒で、音楽なしでは生きていけない',
+ '音を外してしまうかもしれないので、人前で歌うのは嫌いだ',
+ '大抵の場合は、聴いた音楽のジャンルがわかる',
+ '私は音楽家ではない',
+ '新しいアーティストや曲の流行を知っている',
+ '知らない歌でも２、３回聴けば歌うことができる',
+ '知らない曲でも一回聴けば、数時間あとでも歌うことができる',
+ '音楽を聴いて、特定の人や場所を思い出すことがある'
+].map(t=>({t,opts:L7,likert:true}));
+Q.push(
+ {t:'私はここ＿＿年間、日常的・定期的に楽器（歌を含む）の練習をしている',opts:['0','1','2','3','4〜5','6〜9','10かそれ以上'],u:'年'},
+ {t:'興味が最も高かった時期には、メインの楽器（歌を含む）を一日に＿＿時間練習した',opts:['0','0.5','1','1.5','2','3〜4','5かそれ以上'],u:'時間'},
+ {t:'この12ヶ月の間に＿＿回の生演奏イベントを聴きに行った',opts:['0','1','2','3','4〜6','7〜10','11かそれ以上'],u:'回'},
+ {t:'音楽理論の訓練を＿＿年間受けた',opts:['0','0.5','1','2','3','4〜6','7かそれ以上'],u:'年'},
+ {t:'これまでに楽器（歌も含む）の正式な訓練を＿＿年間受けた',opts:['0','0.5','1','2','3〜5','6〜9','10かそれ以上'],u:'年'},
+ {t:'私は＿＿種類の楽器を演奏できる',opts:['0','1','2','3','4','5','6かそれ以上'],u:'種類'},
+ {t:'一日のうち、集中して音楽を聴く時間の長さはたいてい＿＿である',opts:['0〜15分','15〜30分','30〜60分','60〜90分','2時間','2〜3時間','4時間かそれ以上']},
+ {t:'私がもっとも得意な楽器は＿＿である',opts:['声楽','ピアノ','ギター','ドラム','フルート','オーボエ','クラリネット','ファゴット','トランペット','トロンボーン','テューバ','サクソフォン','ヴァイオリン','チェロ','ヴィオラ','コントラバス','ハープ','その他','該当しない'],nominal:true}
+);
+// 採点（Müllensiefen et al., 2014 の Gold-MSI v1.0 に準拠。逆転項目は 8−回答）
+const REV = [9,11,13,14,17,21,23,25,27];
+const SUB = {
+ '積極的関与 (Active Engagement)':[1,3,8,15,21,24,28,34,38],
+ '知覚能力 (Perceptual Abilities)':[5,6,11,12,13,18,22,23,26],
+ '音楽訓練 (Musical Training)':[14,27,32,33,35,36,37],
+ '歌唱能力 (Singing Abilities)':[4,7,10,17,25,29,30],
+ '情動 (Emotions)':[2,9,16,19,20,31],
+ '総合 (General Sophistication)':[1,3,4,7,10,12,14,15,17,19,23,24,25,27,29,32,33,37]
+};
+
+try{ const mu=localStorage.getItem('pilot:menu'); if(mu) document.querySelectorAll('a[data-menu]').forEach(a=>a.href=mu); }catch(e){}
+let pid='', ans=Array(Q.length).fill(null), i=0, t0=0, rts=Array(Q.length).fill(null), shown=0;
+try{ pid=localStorage.getItem('pilot:pid')||''; }catch(e){}
+try{ if(!localStorage.getItem('chord_main_v1:consent:'+pid.trim())) location.replace('index.html'); }catch(e){}
+$('pid').value=pid;
+const show = id => ['intro','quiz','done'].forEach(s=>$(s).classList.toggle('hide',s!==id));
+
+$('start').onclick=()=>{
+  pid=$('pid').value.normalize('NFKC').trim();
+  if(!pid){ $('idwarn').textContent='参加者IDを入力してください。'; return; }
+  try{ localStorage.setItem('pilot:pid',pid); }catch(e){}
+  t0=Date.now(); show('quiz'); render();
+};
+function render(){
+  const q=Q[i];
+  $('qnum').textContent=`${i+1} / ${Q.length}`;
+  $('qsec').textContent=q.likert?'いちばん近いものを選んでください':'あてはまるものを選んでください';
+  $('prog').style.width=(100*i/Q.length)+'%';
+  $('qtext').textContent=`${i+1}. ${q.t}`;
+  $('qhint').textContent=q.nominal?'楽器を演奏しない場合は「該当しない」を選んでください':'';
+  const o=$('opts'); o.innerHTML=''; o.classList.toggle('grid2',!!q.nominal);
+  q.opts.forEach((lab,k)=>{
+    const b=document.createElement('button'); b.type='button';
+    const n=document.createElement('b'); n.textContent=q.nominal?'':String(k+1);
+    if(q.nominal) n.style.display='none';
+    const s=document.createElement('span'); s.textContent=lab+(q.u&&!/[分間]/.test(lab)?' '+q.u:'');
+    b.append(n,s); if(ans[i]===k+1) b.classList.add('sel');
+    b.onclick=()=>choose(k+1); o.appendChild(b);
+  });
+  $('prev').style.visibility=i===0?'hidden':'visible';
+  $('next').classList.toggle('hide', ans[i]==null || i===Q.length-1);
+  shown=Date.now();
+  window.scrollTo(0,0);
+}
+function choose(v){
+  ans[i]=v; rts[i]=Date.now()-shown;
+  [...$('opts').children].forEach((b,k)=>b.classList.toggle('sel',k+1===v));
+  setTimeout(()=>{ if(i<Q.length-1){ i++; render(); } else finish(); },180);
+}
+$('prev').onclick=()=>{ if(i>0){ i--; render(); } };
+$('next').onclick=()=>{ if(i<Q.length-1){ i++; render(); } };
+
+function scored(n){ const v=ans[n-1]; return REV.includes(n)?8-v:v; }
+function finish(){
+  show('done');
+  const now=new Date(), stamp=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}-${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+  const sc={}; for(const [k,items] of Object.entries(SUB)){ sc[k]=items.reduce((s,n)=>s+scored(n),0); }
+  $('scores').innerHTML='<table><thead><tr><th>下位尺度</th><th>合計</th><th>項目数</th></tr></thead><tbody>'+
+    Object.entries(SUB).map(([k,it])=>`<tr><td>${k}</td><td>${sc[k]}</td><td>${it.length}</td></tr>`).join('')+'</tbody></table>';
+  const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  const lines=['participant,item,response,response_label,scored,reversed,rt_ms,time'];
+  Q.forEach((q,k)=>{ const n=k+1, v=ans[k]; lines.push([pid,n,v,q.opts[v-1],q.nominal?'':scored(n),REV.includes(n)?1:0,rts[k]??'',now.toISOString()].map(esc).join(',')); });
+  Object.entries(sc).forEach(([k,v])=>lines.push([pid,'score:'+k.split(' (')[1].replace(')',''),v,'','','','',now.toISOString()].map(esc).join(',')));
+  lines.push([pid,'duration_s',Math.round((Date.now()-t0)/1000),'','','','',now.toISOString()].map(esc).join(','));
+  const csv=lines.join('\n'); $('csv').value=csv;
+  const GRP=(location.pathname.match(/\/g(\d)\//)||[])[1]||'';
+  const fname=`g${GRP}_gmsi_${pid.replace(/[^\w-]/g,'_')}_${stamp}.csv`;
+  try{ localStorage.setItem('pilot:gmsi:'+pid, csv); localStorage.setItem('pilot:done:gmsi','1'); }catch(e){}
+  if(!GAS_URL){ $('sendmsg').textContent='回答を記録しました。実験者の指示に従ってください。'; return; }
+  fetch(GAS_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({group:GRP,filename:fname,csv:'﻿'+csv})})
+    .then(()=>{ $('sendmsg').textContent='回答を送信しました。メニューに戻って次に進んでください。'; })
+    .catch(()=>{ $('sendmsg').textContent='送信できませんでした。この画面を閉じずに、実験者に知らせてください。'; });
+}
+$('copy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('csv').value); $('copymsg').textContent='コピーしました'; }catch(e){ $('csv').select(); $('copymsg').textContent='選択された文字をコピーしてください'; } };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>和音学習実験 メニュー</title>
+<meta name="claude:search" content="和音学習実験の参加者用メニュー。参加者IDを入れると、事前アンケートと1日目から4日目までの練習が縦に並び、済んだ日・今日やる日・まだの日がひと目で分かる。白い背景のシンプルなカードの縦並び。">
+<style>
+/* VOICE: 実験の受付カウンター。迷わせない
+   IDEA: スタンプカード（済んだ日に印がつく）
+   PICTURE: アンケートと1〜4日目のカードの縦並び
+   COLOUR and TYPE: 白地に濃い文字、今日の分だけ青、済みは緑、まだの日は薄く。Noto Sans JP
+   LAYOUT: 中央1列、上にID、下にカード */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#1a1d23,#eceef2);--sub:light-dark(#5d6470,#a0a7b4);--line:light-dark(#d9dde3,#2c323b);--card:light-dark(#f5f7fa,#1b1f25);--acc:light-dark(#2457c5,#7ea4ff);--ok:light-dark(#237a4b,#6fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Sans JP","Hiragino Sans",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:28px 16px 48px}
+h1{font-size:clamp(24px,5vw,30px);line-height:1.2;margin:0 0 8px}
+.lead{color:var(--sub);margin:0 0 20px}
+label{display:block;font-weight:700;margin-bottom:6px}
+input{width:100%;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--bg);color:var(--ink);font:inherit}
+input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#idmsg{color:var(--sub);font-size:14px;min-height:1.4em;margin:6px 0 18px}
+ol{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.card{display:flex;gap:14px;align-items:center;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);text-decoration:none;min-height:68px}
+.num{flex:none;width:40px;height:40px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:15px}
+.card b{display:block;font-size:18px}
+.card small{display:block;color:var(--sub);font-size:14px}
+.st{margin-left:auto;flex:none;font-size:14px;font-weight:700;text-align:right}
+.card.next{border:2px solid var(--acc)}
+.card.next .num{background:var(--acc);border-color:var(--acc);color:#fff}
+.card.next .st{color:var(--acc)}
+.card.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.card.done .st{color:var(--ok)}
+.card.wait{opacity:.5;pointer-events:none}
+.card.later{opacity:.85}
+.card.later{flex-wrap:wrap;row-gap:6px}
+.card.later>span:nth-child(2){flex:1 1 0}
+.card.later .st{color:#c0392b;font-weight:bold;flex:1 1 100%;margin-left:0;text-align:left;padding-left:54px}
+.st{max-width:45%}
+.card.later .st{max-width:none}
+.sep{height:6px}
+.foot{margin-top:24px;color:var(--sub);font-size:14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>和音学習実験</h1>
+  <p class="lead">上から順に進めてください。練習は1日1回、別の日に行います。</p>
+  <label for="pid">参加者ID</label>
+  <input id="pid" type="text" autocomplete="off" placeholder="実験者から伝えられたID">
+  <p id="idmsg" role="status"></p>
+  <ol id="menu"></ol>
+  <p class="foot">IDはこの端末にだけ記憶され、アンケートと練習に自動で入ります。</p>
+</main>
+<script>
+{
+const GROUP = 2, APPKEY = 'chord_main_v1';
+const pid=document.getElementById('pid'), msg=document.getElementById('idmsg'), menu=document.getElementById('menu');
+const get=k=>{ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+const set=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
+set('pilot:menu','index.html');
+pid.value=get('pilot:pid')||'';
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;};
+const tmrJa=()=>{const d=new Date();d.setDate(d.getDate()+1);return `${d.getMonth()+1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`;};
+const fmt=iso=>{ if(!iso) return ''; const d=new Date(iso); return `${d.getMonth()+1}/${d.getDate()}`; };
+function render(){
+  const id=pid.value.normalize('NFKC').trim();
+  let p={days:{}}; try{ p=JSON.parse(get(APPKEY+':p:'+id)||'{"days":{}}'); }catch(e){}
+  const consent = id && !!get(APPKEY+':consent:'+id);
+  const survey = id && !!get('pilot:gmsi:'+id);
+  let next=0; for(let d=1;d<=4;d++){ if(!p.days?.[d]?.done){ next=d; break; } }
+  const items=[];
+  items.push({href:'explain.html', num:'同', title:'説明と同意', sub:'説明書を読み、同意書にチェック（約10分）', state: consent?'done':(id?'next':'open'), st: consent?'済み':'はじめに'});
+  items.push({href:'gmsi.html', num:'ア', title:'事前アンケート', sub:'音楽経験についての39問（約10分）', state: !consent?'wait':(survey?'done':'next'), st: !consent?'同意のあとで':(survey?'済み':'次はこれ')});
+  for(let d=1;d<=4;d++){
+    const done=!!p.days?.[d]?.done, isNext=(d===next);
+    const sameDay = isNext && d>1 && p.days?.[d-1]?.date===today();
+    items.push({href:'main.html', num:d, title:`${d}日目の練習`, sub:d===1?'押し方・チャンク・系列の練習（約15分）':(d===2?'チャンク・系列の練習（約15分）':'系列の練習（約15分）'),
+      state: !consent?'wait':(done?'done':(isNext&&survey?(sameDay?'later':'next'):'wait')), st: !consent?'':(done?`済み（${fmt(p.days[d].at)}）`:(isNext?(!survey?'アンケートのあとで':(sameDay?`今日の分は終わりです。明日${tmrJa()}に行ってください`:'次はこれ')):''))});
+  }
+  menu.innerHTML='';
+  items.forEach(it=>{ const li=document.createElement('li'); const a=document.createElement(it.state==='wait'?'span':'a');
+    a.className='card '+it.state; if(it.state!=='wait') a.href=it.href;
+    a.innerHTML=`<span class="num"></span><span><b></b><small></small></span><span class="st"></span>`;
+    a.querySelector('.num').textContent=it.num; a.querySelector('b').textContent=it.title; a.querySelector('small').textContent=it.sub; a.querySelector('.st').textContent=it.st;
+    li.appendChild(a); menu.appendChild(li); });
+  msg.textContent = id ? (next===0?'4日間すべて終わりました。ありがとうございました。':`ID「${id}」で進みます`) : 'IDを入力してから進んでください';
+}
+pid.addEventListener('input',()=>{ set('pilot:pid',pid.value.normalize('NFKC').trim()); render(); });
+menu.addEventListener('click',e=>{ const a=e.target.closest('a.card'); if(a && !pid.value.trim()){ e.preventDefault(); msg.textContent='先に参加者IDを入力してください'; pid.focus(); } });
+window.addEventListener('pageshow',render);
+render();
+}
+</script>
+</body>
+</html>

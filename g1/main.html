@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>和音学習 本実験</title>
+<meta name="claude:search" content="4日間の和音系列学習の本実験アプリ。スマホを横向きにして、画面下の5つの鍵盤を右手の2本指で同時に押し、色と記号と指の図を手がかりに系列を覚える。音の有無と指の割り当ての2×2条件、ブロックごとの記録送信、中断からの再開、実験者設定がある。">
+<style>
+/* VOICE: 研究用の練習パッド。静かで迷わない
+   IDEA: 電子ピアノの練習モード（上が譜面台、下が鍵盤）
+   PICTURE: 画面下半分の5本の白い鍵盤
+   COLOUR and TYPE: 濃紺の譜面台と白い鍵盤、正解は緑・誤りは朱。Noto Sans JP
+   LAYOUT: 上に手がかり、中央に進み具合、下に鍵盤。設定画面は1列 */
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#101318);--ink:light-dark(#16191f,#e9ecf1);--sub:light-dark(#5b6270,#9aa3b2);--stand:light-dark(#1d2a44,#0b1220);--standink:#eef2fa;--key:light-dark(#ffffff,#e9ecf1);--keyink:#1d2a44;--line:light-dark(#d5d9e0,#2a313c);--ok:#2f8f5b;--ng:#d4553b;--acc:light-dark(#2457c5,#7aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP","Hiragino Sans",system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,select,input,textarea{font:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--key);color:var(--keyink);padding:8px 16px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.primary{background:var(--acc);color:#fff;border-color:transparent;font-weight:700}
+.hide{display:none!important}
+a{color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.page{max-width:720px;margin:0 auto;padding:clamp(16px,4vw,36px) 16px 48px}
+.page h1{font-size:clamp(24px,4vw,32px);line-height:1.15;margin:4px 0 8px}
+.sub{color:var(--sub)}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:14px 0;background:light-dark(#fff,#161a20)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=text],select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--key);color:var(--keyink);font-size:16px}
+#warn{color:var(--ng);min-height:1.5em}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px}
+.kv dt{color:var(--sub)}.kv dd{margin:0;font-weight:700}
+textarea{width:100%;min-height:120px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--key);color:var(--keyink)}
+</style>
+<section id="home" class="page">
+  <p><a href="index.html">← メニューに戻る</a></p>
+  <h1>和音学習 本実験</h1>
+  <p class="sub">スマホを横向きにし、<b>右手だけ</b>で画面下の5つの鍵盤を押します。<b>鍵盤1＝親指、2＝人差し指、3＝中指、4＝薬指、5＝小指</b>と、どの鍵盤もいつも同じ指で押してください。2本の指で同時に押すと1回の入力になります（ピアノの鍵盤とは違い、1つ1つの鍵に決まった音はありません）。静かな場所で、1日1回だけ行ってください。</p>
+  <div class="box">
+    <label for="pid"><b>参加者ID</b></label>
+    <div class="row" style="margin-top:6px"><input type="text" id="pid" autocomplete="off" placeholder="実験者から伝えられたID"></div>
+    <dl class="kv" id="status" style="margin-top:12px"></dl>
+  </div>
+  <div id="resumeBox" class="box hide"><b>中断したところから再開できます。</b><p id="resumeTxt" class="sub" style="margin:4px 0 8px"></p><button class="primary" id="resumeBtn">続きから再開する</button></div>
+  <p id="warn" role="status"></p>
+  <div class="row"><button class="primary" id="startBtn">今日の練習をはじめる</button><button id="adminBtn">実験者設定</button></div>
+  <p class="sub" id="sendInfo" style="margin-top:14px"></p>
+</section>
+
+<section id="admin" class="page hide">
+  <h1>実験者設定</h1>
+  <div class="box">
+    <p><b>条件</b><span id="condNote">（参加者ごとに固定。URL に <code>?id=ID&amp;c=1</code> を付けて配っても設定できます）</span></p>
+    <select id="condSel" aria-label="条件">
+      <option value="">未設定</option>
+      <option value="1">1：音あり × 機能に沿った割り当て</option>
+      <option value="2">2：音あり × 無秩序な割り当て</option>
+      <option value="3">3：音なし × 機能に沿った割り当て</option>
+      <option value="4">4：音なし × 無秩序な割り当て</option>
+    </select>
+    <p style="margin-top:12px"><b>次に行う日</b>（ふつうは自動。やり直しが必要なときだけ変える）</p>
+    <select id="daySel" aria-label="次に行う日"><option value="">自動</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+    <p id="audioInfo" style="margin-top:12px"></p>
+    <p style="margin-top:12px;color:var(--sub)">正誤は4群とも試行の最後にまとめて表示します（押した直後の○×は出しません）。</p>
+  </div>
+  <div class="box">
+    <p><b>送信先（Google Apps Script のウェブアプリURL）</b></p>
+    <input type="text" id="gasUrl" style="width:100%" placeholder="https://script.google.com/macros/s/.../exec">
+    <div class="row" style="margin-top:10px"><button id="testBtn">接続テスト</button><button id="resendBtn">未送信を再送</button><span id="adminMsg" class="sub" role="status"></span></div>
+  </div>
+  <div class="box">
+    <p><b>この端末のデータ</b></p>
+    <div class="row"><button id="dlBtn">CSVを保存</button><button id="copyBtn">CSVをコピー</button><button id="clearBtn">この参加者の端末データを消す</button></div>
+    <textarea id="csvOut" readonly class="hide" aria-label="CSV"></textarea>
+  </div>
+  <button class="primary" id="adminSave">保存して戻る</button>
+</section>
+
+<style>
+#rotate{position:fixed;inset:0;background:var(--stand);color:var(--standink);display:none;place-items:center;text-align:center;padding:24px;z-index:20;font-size:20px;font-weight:700}
+@media (orientation:portrait) and (pointer:coarse){body.running #rotate{display:grid}}
+#task{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto minmax(140px,42dvh);gap:8px;padding:8px}
+#stand{background:var(--stand);color:var(--standink);border-radius:14px;padding:10px 16px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;overflow:auto}
+#stage{font-size:13px;opacity:.75}
+#msg{font-size:clamp(17px,3vw,24px);font-weight:700;line-height:1.3;margin:4px 0}
+#cue{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;align-items:flex-end;margin-top:4px}
+.chunk{display:flex;flex-direction:column;align-items:center;gap:4px}
+.chunk.blank{opacity:.35}
+.sym{font-size:clamp(26px,5vw,42px);line-height:1}
+.diags{display:flex;gap:6px}
+.dg{display:flex;gap:3px;padding:4px 6px;border-radius:8px;background:rgba(255,255,255,.1)}
+.dg i{width:11px;height:11px;border-radius:50%;border:1.5px solid var(--standink);display:block}
+.dg i.on{background:var(--standink)}
+.swatch{display:inline-block;width:1em;height:1em;border-radius:4px;vertical-align:-2px;margin-right:6px}
+#bar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#dots{display:flex;gap:6px;flex-wrap:wrap}
+#dots b{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);display:block}
+#dots b.done{background:var(--sub);border-color:var(--sub)}
+#dots b.ok{background:var(--ok);border-color:var(--ok)}
+#dots b.ng{background:var(--ng);border-color:var(--ng)}
+#dots b.now{border-color:var(--acc)}
+#fbx{font-weight:700;font-size:20px;min-width:5em;text-align:center}
+#fbx.ok{color:var(--ok)}#fbx.ng{color:var(--ng)}
+#pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+.k{border-radius:14px;border:1px solid var(--line);background:var(--key);color:var(--keyink);display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;font-size:22px;font-weight:700;box-shadow:0 4px 0 var(--line)}
+.k.down{transform:translateY(3px);box-shadow:0 1px 0 var(--line);background:light-dark(#dfe7f7,#c9d6f0)}
+.k.hint{outline:3px dashed var(--acc);outline-offset:-6px}
+#pause{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:10;padding:14px 20px;overflow:auto}
+#pause h2{font-size:20px}
+#pause>div{max-width:680px;text-align:center;margin:auto}
+.steps{text-align:left;margin:6px 0 12px;padding-left:1.4em;line-height:1.45;font-size:14.5px;color:var(--ink)}
+.steps li{margin:2px 0}
+.exrow{display:flex;align-items:center;gap:10px;margin:4px 0}
+.dg.ex{background:var(--stand);padding:4px 8px;border-radius:8px}
+.okc{color:var(--ok)}
+.acc{border-collapse:collapse;margin:8px auto 14px;font-size:16px}.acc th,.acc td{padding:4px 12px;text-align:left;border-bottom:1px solid var(--line)}.acc .big td b{font-size:26px}
+.keymap{border-collapse:collapse;margin:6px 0;font-size:14px}.keymap th,.keymap td{border:1px solid var(--line);padding:3px 8px;text-align:center}.keymap th{background:var(--line)}.ngc{color:var(--ng)}
+#pause h2{margin:0 0 8px}
+#quitBtn{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 6px);right:calc(env(safe-area-inset-right) + 8px);z-index:20;min-height:36px;padding:4px 12px;font-size:14px;background:var(--bg);color:var(--ink);opacity:.85}
+body.running #quitBtn{display:block}
+#ask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:30;padding:16px}
+#ask>div{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;max-width:520px;width:100%;padding:18px 20px;text-align:left}
+#ask h2{font-size:18px;margin:0 0 8px}
+#ask .abtns{display:flex;gap:10px;justify-content:flex-end;margin:14px 0 0;flex-wrap:wrap}
+</style>
+<button id="quitBtn" type="button">中断する</button>
+<div id="rotate">スマホを横向きにしてください</div>
+<section id="task" class="hide" aria-live="polite">
+  <div id="stand"><div id="stage"></div><div id="msg"></div><div id="cue"></div></div>
+  <div id="bar"><div id="dots"></div><span id="fbx"></span><button id="skipBtn">思い出せない</button></div>
+  <div id="pad"></div>
+</section>
+<div id="ask" class="hide" role="dialog" aria-modal="true"><div><h2 id="aTitle"></h2><div id="aText" class="sub"></div><p class="abtns"><button id="aNo">やめる</button><button class="primary" id="aYes">OK</button></p></div></div>
+<div id="pause" class="hide"><div><h2 id="pTitle"></h2><p id="pText" class="sub"></p><button class="primary" id="pBtn">次へ</button></div></div>
+
+<script src="../config.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const APP = 'chord_main_v1';
+// ---------------- materials ----------------
+const NOTES = {C:[48,60,64,67],Dm:[50,62,65,69],Em:[52,64,67,71],F:[53,65,69,72],G:[43,59,62,67],Am:[45,60,64,69],Bdim:[47,62,65,71]};
+// 使う和音は C・Am（T）、F（S）、G・Bdim（D）の5つ。arb は func と同じ5通りの指の組を並べ替えたもの
+const MAPS = {
+  func:{C:[1,3],Am:[1,5],F:[3,4],G:[2,5],Bdim:[2,4]},
+  arb:{C:[2,5],Am:[3,4],F:[1,5],G:[2,4],Bdim:[1,3]}
+};
+const CHUNKS = {'○':['C','F'],'△':['Am','F'],'□':['G','C'],'☆':['Bdim','Am']}; // T→S ×2、D→T ×2
+const SEQS = {赤:['○','□','△','□'],青:['○','☆','○','□'],緑:['△','□','△','☆'],黄:['△','☆','○','☆']}; // すべて T S D T T S D T
+const COLORS = {赤:'#d94b3d',青:'#2f6fd1',緑:'#2f9a5c',黄:'#e0b52b'};
+const COND = {1:{sound:true,map:'func'},2:{sound:true,map:'arb'},3:{sound:false,map:'func'},4:{sound:false,map:'arb'}};
+const RESUME_MS = 24*60*60*1000; // 中断から24時間以内で、同じ日付なら途中から再開できる
+const FIXED = 1; // 群ごとのページでは 1〜4 に固定
+
+// ---------------- storage ----------------
+const ls = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}}, del(k){try{localStorage.removeItem(k);}catch(e){}}};
+const cfg = ls.get(APP+':cfg',{gas:''});
+if(!cfg.gas && window.GAS_URL_DEFAULT) cfg.gas=window.GAS_URL_DEFAULT; // config.js の送信先（参加者の端末用）
+const P = pid => { const p=ls.get(APP+':p:'+pid,{cond:'',days:{},forceDay:'',log:[]}); if(FIXED!=null) p.cond=String(FIXED); return p; };
+const saveP = (pid,v) => ls.set(APP+':p:'+pid,v);
+let queue = ls.get(APP+':queue',[]);  // [{filename, header, csv}]
+
+// URL params
+const qs = new URLSearchParams(location.search);
+let pidInit = (qs.get('id')||'').normalize('NFKC').trim();
+if(!pidInit){ try{ pidInit=(localStorage.getItem('pilot:pid')||'').trim(); }catch(e){} }
+$('pid').value=pidInit;
+if(FIXED==null && pidInit && qs.get('c') && COND[qs.get('c')]){ const p=P(pidInit); if(!p.cond){ p.cond=qs.get('c'); saveP(pidInit,p); } }
+
+// ---------------- plan ----------------
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const seqChords = col => SEQS[col].flatMap(s=>CHUNKS[s]);
+function chunkBlock(){ const t=[]; for(let r=0;r<3;r++) for(const s of shuffle(Object.keys(CHUNKS))){ t.push({item:s,targets:CHUNKS[s],cue:'full'}); t.push({item:s,targets:CHUNKS[s],cue:'none'}); } return t; }
+function seqAltBlock(){ const t=[]; for(let r=0;r<3;r++) for(const c of shuffle(Object.keys(SEQS))){ t.push({item:c,targets:seqChords(c),cue:'full'}); t.push({item:c,targets:seqChords(c),cue:'none'}); } return t; }
+function seqMixBlock(){ // 3・4日目：各系列で 組A「あり→途中→なし」と 組B「途中→なし→なし」（Aが先）。あり4・途中8・なし12＝24試行
+  const cols=Object.keys(SEQS); let order;
+  for(let tries=0;tries<500;tries++){
+    const u=shuffle(cols.flatMap(c=>[c+'|A',c+'|B']));
+    const okOrder=cols.every(c=>u.indexOf(c+'|A')<u.indexOf(c+'|B'));
+    const noRepeat=u.every((x,i)=>i===0||x.split('|')[0]!==u[i-1].split('|')[0]);
+    if(okOrder&&noRepeat){ order=u; break; }
+  }
+  if(!order) order=cols.map(c=>c+'|A').concat(cols.map(c=>c+'|B'));
+  const PAT={A:['full','partial','none'],B:['partial','none','none']};
+  return order.flatMap(x=>{ const [c,k]=x.split('|'); return PAT[k].map(cue=>({item:c,targets:seqChords(c),cue})); }); }
+function practiceBlock(){ const cs=Object.keys(MAPS.func); return shuffle([...cs,...cs,...cs]).map(c=>({item:c,targets:[c],cue:'full'})); }
+function plan(day){
+  const b=[];
+  if(day===1){ b.push({phase:'practice',make:practiceBlock}); for(let i=0;i<6;i++) b.push({phase:'chunk',make:chunkBlock}); for(let i=0;i<2;i++) b.push({phase:'seq',make:seqAltBlock}); }
+  else if(day===2){ b.push({phase:'chunk',make:chunkBlock}); for(let i=0;i<5;i++) b.push({phase:'seq',make:seqAltBlock}); }
+  else { for(let i=0;i<7;i++) b.push({phase:'seq',make:seqMixBlock}); }
+  // 各 phase 内のブロック番号
+  const cnt={}; b.forEach(x=>{cnt[x.phase]=(cnt[x.phase]||0)+1; x.block=cnt[x.phase];}); return b;
+}
+
+// ---------------- audio ----------------
+let ac=null, master=null;
+function initAudio(){ try{ if(!ac){ ac=new (window.AudioContext||window.webkitAudioContext)(); master=ac.createGain(); master.gain.value=.22; master.connect(ac.destination);} decodeAll(); if(ac.state==='suspended') ac.resume(); }catch(e){ ac=null; } }
+// 音源：audio/ フォルダの WAV（ハ長調の I〜vii°）。読み込めないときだけ合成音で代用
+const WAV={C:'I_C.wav',Dm:'ii_C.wav',Em:'iii_C.wav',F:'IV_C.wav',G:'V_C.wav',Am:'vi_C.wav',Bdim:'viio_C.wav'};
+const rawWav={}, bufs={}; let lastSrc=null;
+const wavNeeded=()=>Object.keys(MAPS.func);
+wavNeeded().forEach(c=>{ fetch('../audio/'+WAV[c]).then(r=>r.ok?r.arrayBuffer():Promise.reject(r.status)).then(a=>{ rawWav[c]=a; decodeAll(); }).catch(()=>{}); });
+function decodeAll(){ if(!ac) return; for(const c in rawWav){ if(bufs[c]||rawWav[c]==='busy') continue; const a=rawWav[c]; rawWav[c]='busy'; ac.decodeAudioData(a).then(b=>{ bufs[c]=b; }).catch(()=>{}); } }
+function audioStatus(){ const n=wavNeeded().filter(c=>bufs[c]||rawWav[c]).length; return `音声ファイル：${n} / ${wavNeeded().length} 読み込み済み`+(n<wavNeeded().length?'（足りない分は合成音で鳴らします）':''); }
+function playChord(name){
+  if(!ac||!S||!S.sound||!name) return;
+  const t=ac.currentTime;
+  if(lastSrc){ try{ lastSrc.g.gain.setTargetAtTime(0,t,.015); lastSrc.s.stop(t+.12); }catch(e){} lastSrc=null; }
+  if(bufs[name]){ const s=ac.createBufferSource(), g=ac.createGain(); s.buffer=bufs[name]; g.gain.value=4; s.connect(g); g.connect(master); s.start(t); lastSrc={s,g}; return; }
+  for(const m of NOTES[name]){ const f=440*Math.pow(2,(m-69)/12);
+    for(const [type,mul,amp] of [['triangle',1,.5],['sine',2,.18],['sine',3,.06]]){ const o=ac.createOscillator(),g=ac.createGain(); o.type=type; o.frequency.value=f*mul; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(amp,t+.008); g.gain.exponentialRampToValueAtTime(.001,t+1.6); o.connect(g); g.connect(master); o.start(t); o.stop(t+1.7); } }
+}
+
+// ---------------- keypad（予備実験 版3 と同じ規則） ----------------
+const pad=$('pad'); let held=new Map(), locked=false, commitTimer=null, onChord=null, trialT0=0;
+for(let i=1;i<=5;i++){ const k=document.createElement('div'); k.className='k'; k.dataset.n=i; k.textContent=i; pad.appendChild(k); }
+const keyEl = n => pad.querySelector(`.k[data-n="${n}"]`);
+function down(n){
+  if(locked||held.has(n)) return;
+  held.set(n,performance.now()); keyEl(n)?.classList.add('down');
+  if(held.size>=2 && !commitTimer){ commitTimer=setTimeout(()=>{ commitTimer=null; if(held.size<2) return; // 1本だけのタッチは無視
+      const ent=[...held.entries()].sort((a,b)=>a[1]-b[1]).slice(0,2); locked=true; // 確定後の余分なタッチは無視
+      const keys=ent.map(e=>e[0]).sort((a,b)=>a-b); const name=chordOf(keys); playChord(name);
+      if(onChord) onChord(name,keys,ent); },30); }
+}
+function up(n){ held.delete(n); keyEl(n)?.classList.remove('down'); if(held.size===0){ locked=false; if(commitTimer){clearTimeout(commitTimer);commitTimer=null;} } }
+function chordOf(k){ const m=MAPS[S.map]; for(const c in m){ if(m[c][0]===k[0]&&m[c][1]===k[1]) return c; } return null; }
+const ptr=new Map();
+pad.addEventListener('pointerdown',e=>{ const k=e.target.closest('.k'); if(!k) return; e.preventDefault(); try{k.setPointerCapture(e.pointerId);}catch(_){} ptr.set(e.pointerId,Number(k.dataset.n)); initAudio(); down(Number(k.dataset.n)); });
+for(const ev of ['pointerup','pointercancel']) pad.addEventListener(ev,e=>{ const n=ptr.get(e.pointerId); if(n!=null){ ptr.delete(e.pointerId); up(n); } });
+document.addEventListener('keydown',e=>{ if(!running||e.repeat) return; const n=Number(e.key); if(n>=1&&n<=5){ e.preventDefault(); down(n); } });
+document.addEventListener('keyup',e=>{ const n=Number(e.key); if(n>=1&&n<=5) up(n); });
+const keysOf = c => MAPS[S.map][c].join('+');
+
+// ---------------- cue drawing ----------------
+function diagram(c){ const k=MAPS[S.map][c]; return `<span class="dg">${[1,2,3,4,5].map(i=>`<i class="${k.includes(i)?'on':''}"></i>`).join('')}</span>`; }
+function chunkHTML(sym,diag,blank){ const [a,b]=CHUNKS[sym]; return `<div class="chunk${blank?' blank':''}"><span class="sym">${blank?'？':sym}</span>${diag?`<span class="diags">${diagram(a)}${diagram(b)}</span>`:''}</div>`; }
+const colorLabel = k => `<span class="swatch" style="background:${COLORS[k]}"></span>${k}`;
+function cueOf(phase,t){
+  if(phase==='practice') return {msg:'白い丸の2本の指で同時に押してください', html:`<div class="chunk">${diagram(t.item)}</div>`, cuedPos:[1]};
+  if(phase==='chunk') return t.cue==='full' ? {msg:'このチャンクを左から順に押してください', html:chunkHTML(t.item,true), cuedPos:[1,2]} : {msg:`${t.item} を思い出して押してください`, html:`<div class="chunk"><span class="sym">${t.item}</span></div>`, cuedPos:[]};
+  const syms=SEQS[t.item];
+  if(t.cue==='full') return {msg:`${colorLabel(t.item)} の系列`, html:syms.map(s=>chunkHTML(s,true)).join(''), cuedPos:[1,2,3,4,5,6,7,8]};
+  if(t.cue==='partial') return {msg:`${colorLabel(t.item)} の系列：続きを思い出して押してください`, html:syms.map((s,i)=>chunkHTML(s,i===0,i>0)).join(''), cuedPos:[1,2]};
+  return {msg:`${colorLabel(t.item)} の系列を思い出して押してください`, html:'', cuedPos:[]};
+}
+
+// ---------------- data ----------------
+const COLS=['participant','condition','sound','mapping','day','phase','block','attempt','block_complete','trial','item','cue','cued','pos','cued_pos','target','target_keys','pressed_keys','key1','key1_ms','key2','key2_ms','onset_ms','async_ms','interval_ms','interval_type','correct','trial_complete','trial_correct','n_errors','mt_ms','feedback','session_id','app','time'];
+const esc=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+const toCSV=rows=>rows.map(r=>COLS.map(c=>esc(r[c])).join(',')).join('\n');
+const fileName=(pid,day,g)=>`g${g}_chord_main_${pid.replace(/[^\w-]/g,'_')}_day${day}.csv`;
+function enqueue(pid,day,rows){ if(!rows.length) return; const g=P(pid).cond||FIXED||0; queue.push({group:g,filename:fileName(pid,day,g),header:COLS.join(','),csv:toCSV(rows)}); ls.set(APP+':queue',queue); flush(); }
+let flushing=false;
+async function flush(){
+  updateSendInfo();
+  if(flushing||!cfg.gas||!queue.length) return; flushing=true;
+  while(queue.length){ const it=queue[0];
+    try{ await fetch(cfg.gas,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(it)}); queue.shift(); ls.set(APP+':queue',queue); }
+    catch(e){ break; } }
+  flushing=false; updateSendInfo();
+}
+function updateSendInfo(){ $('sendInfo').textContent = !cfg.gas ? '送信先が未設定です（記録はこの端末に保存されます）。' : (queue.length?`未送信の記録が ${queue.length} 件あります。通信できるときに自動で送ります。`:'記録はすべて送信済みです。'); }
+function allRows(pid){ return ls.get(APP+':rows:'+pid,[]); }
+function dayAccuracy(pid,day){ // その日の練習（押し方の練習を除く）で、試行の中の和音をすべて正しく押せた試行の割合
+  const seen=new Map();
+  allRows(pid).forEach(r=>{ if(r.day!==day||r.phase==='practice'||String(r.block_complete)!=='1') return; const k=[r.phase,r.block,r.attempt,r.trial].join('|'); if(!seen.has(k)) seen.set(k,r); });
+  const ts=[...seen.values()], f=a=>a.length?{n:a.length,c:a.filter(r=>r.trial_correct===1).length}:null;
+  return {all:f(ts),full:f(ts.filter(r=>r.cue==='full')),partial:f(ts.filter(r=>r.cue==='partial')),none:f(ts.filter(r=>r.cue==='none'))};
+}
+function accuracyHTML(a){
+  const line=(lab,x,big)=>x?`<tr${big?' class="big"':''}><th>${lab}</th><td><b>${Math.round(100*x.c/x.n)}%</b></td><td class="sub">${x.c} / ${x.n} 試行</td></tr>`:'';
+  return `<p>今日の正答率（試行の中の和音をすべて正しく押せた割合）</p><table class="acc">${line('全体',a.all,true)}${line('手がかりあり',a.full)}${line('途中まで',a.partial)}${line('手がかりなし',a.none)}</table>`;
+}
+function keepRows(pid,rows){ const a=allRows(pid); a.push(...rows); ls.set(APP+':rows:'+pid,a); }
+
+// ---------------- session ----------------
+let S=null, running=false;
+function nextDay(p){ if(p.forceDay) return Number(p.forceDay); for(let d=1;d<=4;d++) if(!p.days[d]?.done) return d; return 5; }
+const todayStr=()=>{const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;};
+const tmrJa=()=>{const d=new Date();d.setDate(d.getDate()+1);return `${d.getMonth()+1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`;};
+function canResume(r,d){ return !!r && r.day===d; } // 中断した日の練習は、いつ開いても続きから再開する
+function refreshHome(){
+  const pid=$('pid').value.normalize('NFKC').trim(); const p=pid?P(pid):null;
+  const st=$('status'); $('resumeBox').classList.add('hide');
+  if(!p){ st.innerHTML='<dt>状態</dt><dd>IDを入力してください</dd>'; return; }
+  const d=nextDay(p), c=p.cond?COND[p.cond]:null;
+  st.innerHTML=`<dt>次に行う日</dt><dd>${d<=4?d+'日目':'4日間すべて終了'}</dd>${c?'':'<dt>条件</dt><dd>未設定（実験者設定で選んでください）</dd>'}<dt>終えた日</dt><dd>${[1,2,3,4].filter(x=>p.days[x]?.done).map(x=>x+'日目').join('、')||'まだありません'}</dd>`;
+  const r=ls.get(APP+':resume:'+pid,null);
+  if(canResume(r,d)){ $('resumeBox').classList.remove('hide'); const done=r.ti||0, tot=(r.trials||[]).length; $('resumeTxt').textContent=`${r.day}日目の${r.bi+1}番目のブロック（全${r.nb}ブロック中）の${tot?`${done+1}試行目（全${tot}試行中）`:'最初'}から続けます。`; }
+}
+$('pid').addEventListener('input',()=>{ try{ localStorage.setItem('pilot:pid',$('pid').value.normalize('NFKC').trim()); }catch(e){} refreshHome(); });
+
+// ページ内の確認画面（アプリ内表示では confirm() が使えないため）
+function askScreen(title,html,yes,no){ return new Promise(res=>{ $('aTitle').textContent=title; $('aText').innerHTML=html; $('aYes').textContent=yes||'OK'; $('aNo').textContent=no||'やめる'; $('ask').classList.remove('hide'); const done=v=>{ $('ask').classList.add('hide'); res(v); }; $('aYes').onclick=()=>done(true); $('aNo').onclick=()=>done(false); }); }
+async function begin(resume){
+  initAudio();
+  const pid=$('pid').value.normalize('NFKC').trim(); if(!pid){ $('warn').textContent='参加者IDを入力してください。'; return; }
+  if(!ls.get(APP+':consent:'+pid,null)){ $('warn').innerHTML='先に<a href="index.html">メニュー</a>の「説明と同意」を済ませてください。'; return; }
+  const p=P(pid); if(!p.cond){ $('warn').textContent='条件が未設定です。実験者設定で条件を選んでください。'; return; }
+  const day=nextDay(p); if(day>4){ $('warn').textContent='4日間すべて終了しています。'; return; }
+  // 前の日と同じ日付なら、明日（日付つき）に行うよう念を押す（それでも始めることはできる）
+  if(!resume && day>1 && p.days?.[day-1]?.date===todayStr() && !(await askScreen('今日の分は終わっています',`<p><b>${day}日目の練習は、明日${tmrJa()}に行ってください。</b></p><p>${day-1}日目と同じ日には行わないでください。</p><p>実験者から指示があった場合のみ「はじめる」を押してください。</p>`,'はじめる（実験者の指示あり）','やめる'))) return;
+  $('warn').textContent='';
+  const r=resume?ls.get(APP+':resume:'+pid,null):null;
+  const blocks=plan(day);
+  const rr=(r&&canResume(r,day))?r:null;
+  S={pid,day,cond:p.cond,sound:COND[p.cond].sound,map:COND[p.cond].map,blocks,bi:rr?rr.bi:0,attempt:rr?(rr.attempt||1):1,session:Math.random().toString(36).slice(2,10),fb:'deferred',resume:rr&&rr.trials?rr:null,resumed:!!rr};
+  show('task'); document.body.classList.add('running'); running=true;
+  runBlocks();
+}
+let confirmSameDay=false;
+$('startBtn').onclick=()=>{ const id=$('pid').value.normalize('NFKC').trim(); const p=id?P(id):null; begin(!!(p&&canResume(ls.get(APP+':resume:'+id,null),nextDay(p)))); };
+$('resumeBtn').onclick=()=>begin(true);
+// 中断ボタン：終わった試行までは保存済み。次に開いたとき、続きの試行から再開できる
+$('quitBtn').onclick=async()=>{
+  if(!running) return;
+  if(!(await askScreen('練習を中断しますか？','<p>ここまでの結果は保存されています。次にこのページを開いて「今日の練習をはじめる」を押すと、続きから再開できます。</p><p>（今押している途中の試行は、もう一度やり直しになります）</p>','中断する','続ける'))) return;
+  running=false; document.body.classList.remove('running');
+  try{ flush(); }catch(e){}
+  location.href='index.html';
+};
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function pauseScreen(title,text,btn,html){ return new Promise(res=>{ $('pTitle').textContent=title; if(html) $('pText').innerHTML=text; else $('pText').textContent=text; $('pBtn').textContent=btn||'次へ'; $('pause').classList.remove('hide'); $('pBtn').onclick=()=>{ $('pause').classList.add('hide'); initAudio(); res(); }; }); }
+const PHASE_JA={practice:'押し方の練習',chunk:'チャンク練習',seq:'系列の練習'};
+const EX=(k)=>`<span class="dg ex">${[1,2,3,4,5].map(i=>`<i class="${k.includes(i)?'on':''}"></i>`).join('')}</span>`;
+const COMMON=(noSound)=>(noSound?'':`<li><b>いつも右手の決まった指で押してください</b>（鍵盤1＝親指 … 鍵盤5＝小指）。</li>`)+`<li>押し間違えても止まらずに先へ進みます。最後まで押し終わると、丸の色で正誤が出ます（緑＝正解、赤＝間違い）。</li>
+<li>どうしても思い出せないときは「思い出せない」を押すと、次へ進みます。</li>
+<li><b>正確さを優先しつつ、できるだけテンポよく</b>押してください。</li>`+(S&&S.sound&&!noSound?'<li>鍵盤を押すと、押した和音の音が鳴ります。</li>':'');
+const INTRO={
+  practice:()=>`<ol class="steps">
+<li><b>右手だけを使い、5本の指をそれぞれ決まった鍵盤の上に置いてください。</b>鍵盤1（左端）＝親指、2＝人差し指、3＝中指、4＝薬指、5（右端）＝小指です。練習のあいだ、<b>指と鍵盤の組み合わせを変えないでください</b>（ほかの指で代わりに押さない）。<table class="keymap"><tr><th>鍵盤</th><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr><tr><th>指</th><td>親指</td><td>人差し指</td><td>中指</td><td>薬指</td><td>小指</td></tr></table></li>
+<li>画面に<b>5つの丸</b>が並んで出ます。丸は左から 親指(1)・人差し指(2)・中指(3)・薬指(4)・小指(5) を表していて、<b>白い丸の2本の指</b>で鍵盤を<b>同時に</b>押します。以下、これを「押す指の表示」と呼びます。<div class="exrow">${EX([1,3])}<span>→ 鍵盤1と3を同時に押す</span></div></li>
+<li>画面下の5つの鍵盤は<b>ピアノの鍵盤とは違い</b>、1つ1つの鍵に決まった音があるわけではありません。${S&&S.sound?'<b>2本の指の組み合わせごとに、1つの和音</b>が鳴ります。':'<b>2本の指の組み合わせで、1回の入力</b>になります。'}</li>
+<li>1回押すと次の表示に進みます。まずは押し方に慣れてください。</li>${COMMON(true)}</ol>`,
+  chunk:()=>`<ol class="steps">
+<li>記号（○ △ □ ☆）ごとに、<b>2回続けて押す決まった押し方</b>があります。これを「チャンク」と呼びます。</li>
+<li><b>記号と押す指の表示が出たとき</b>：表示を左から順に、2回押します。<b>記号と押し方をセットで覚えてください。</b></li>
+<li><b>記号だけが出たとき</b>：その記号のチャンクを<b>思い出して</b>2回押します。</li>${COMMON()}</ol>`,
+  seq:()=>`<ol class="steps">
+<li>チャンクを4つつなげた<b>8回の押し方の並び</b>を「系列」と呼びます。系列は<b>色（赤・青・緑・黄）</b>ごとに決まっています。</li>
+<li><b>記号と押す指の表示が出たとき</b>：左から順に8回押します。<b>色と並びをセットで覚えてください。</b></li>
+${S.day>=3?`<li><b>最初のチャンクだけ押す指の表示があり、残りが「？」のとき</b>：最初は表示を見て押し、続きは<b>思い出して</b>押します。</li>`:''}
+<li><b>色だけが出たとき</b>：その色の系列を<b>はじめから思い出して</b>8回押します。</li>${COMMON()}</ol>`
+};
+const DAYPLAN=()=>{ const c={}; S.blocks.forEach(b=>c[b.phase]=(c[b.phase]||0)+1); return `<p>今日は次の順に進みます。ブロックの間で休めます。</p><ol class="steps">${Object.keys(c).map(k=>`<li>${PHASE_JA[k]}：${c[k]}ブロック</li>`).join('')}</ol><p>各練習のはじめに、やり方の説明が出ます。</p>`; };
+
+async function runBlocks(){
+  const nb=S.blocks.length; let lastPhase=null;
+  for(;S.bi<nb;S.bi++){
+    const B=S.blocks[S.bi];
+    if(S.bi===0&&lastPhase===null) await pauseScreen(`${S.day}日目`, DAYPLAN(), '説明へ進む', true);
+    if(B.phase!==lastPhase){ await pauseScreen(`${PHASE_JA[B.phase]}のやり方`, INTRO[B.phase](), 'はじめる', true); lastPhase=B.phase; }
+    // 中断したブロックなら、同じ試行の並びで、続きの試行から再開する
+    const R0=(S.resume&&S.resume.bi===S.bi)?S.resume:null; S.resume=null;
+    const trials=R0?R0.trials:B.make(); const pending=R0?(R0.pending||[]):[]; const ti0=R0?(R0.ti||0):0;
+    const save=ti=>ls.set(APP+':resume:'+S.pid,{day:S.day,date:todayStr(),bi:S.bi,nb,attempt:S.attempt,at:Date.now(),trials,ti,pending});
+    save(ti0);
+    if(S.resumed){ S.resumed=false; await pauseScreen('中断したところから再開します',`${PHASE_JA[B.phase]}　ブロック ${B.block} の ${ti0>0?`${ti0+1}試行目`:'最初'}から続けます。`,'続ける'); }
+    for(let ti=ti0;ti<trials.length;ti++){
+      const rows=await runTrial(B,trials[ti],ti+1);
+      pending.push(...rows);
+      save(ti+1);
+    }
+    pending.forEach(x=>x.block_complete=1); keepRows(S.pid,pending); enqueue(S.pid,S.day,pending);
+    // 送ったブロックは再開の対象から外し、次のブロックの最初から再開できるようにする
+    if(S.bi<nb-1) ls.set(APP+':resume:'+S.pid,{day:S.day,date:todayStr(),bi:S.bi+1,nb,attempt:1,at:Date.now()});
+    S.attempt=1;
+    if(S.bi<nb-1){ const nIn=S.blocks.filter(x=>x.phase===B.phase).length; await pauseScreen(`${PHASE_JA[B.phase]}　ブロック ${B.block} / ${nIn} 終了`,`今日の残り：${nb-S.bi-1}ブロック。少し休んでから次に進んでください。`,'次のブロックへ'); }
+  }
+  // 日の終了
+  ls.del(APP+':resume:'+S.pid);
+  const p=P(S.pid); p.days[S.day]={done:true,date:todayStr(),at:new Date().toISOString()}; p.forceDay=''; saveP(S.pid,p);
+  try{ localStorage.setItem('pilot:done:main','1'); }catch(e){}
+  running=false; document.body.classList.remove('running');
+  const acc=accuracyHTML(dayAccuracy(S.pid,S.day));
+  await pauseScreen(`${S.day}日目はこれで終わりです`, acc+'<p>'+(S.day<4?`おつかれさまでした。<b>${S.day+1}日目は明日${tmrJa()}に</b>、同じページを開いて行ってください。`:'4日間おつかれさまでした。ご協力ありがとうございました。')+'</p>','メニューに戻る',true);
+  show('home'); refreshHome();
+}
+
+function runTrial(B,t,tno){
+  return new Promise(resolve=>{
+    const n=t.targets.length, c=cueOf(B.phase,t), rows=[];
+    const nIn=S.blocks.filter(x=>x.phase===B.phase).length;
+    $('stage').textContent=`${PHASE_JA[B.phase]}　ブロック ${B.block}/${nIn}　${tno}試行目`;
+    $('msg').innerHTML=c.msg; $('cue').innerHTML=c.html;
+    $('dots').innerHTML=Array.from({length:n},(_,i)=>`<b class="${i===0?'now':''}"></b>`).join('');
+    $('fbx').textContent=''; $('fbx').className='';
+    let pos=0, errs=0, last=null, first=null, done=false; const okArr=[]; trialT0=performance.now();
+    const rec=(name,keys,ent,ok)=>{ const now=performance.now(); const on=ent[1][1]-trialT0;
+      rows.push({participant:S.pid,condition:S.cond,sound:S.sound?'on':'off',mapping:S.map,day:S.day,phase:B.phase,block:B.block,attempt:S.attempt,block_complete:'',trial:tno,item:t.item,cue:t.cue,cued:t.cue==='full'?1:0,pos:pos+1,cued_pos:c.cuedPos.includes(pos+1)?1:0,target:t.targets[pos],target_keys:keysOf(t.targets[pos]),pressed_keys:keys.join('+'),key1:ent[0][0],key1_ms:Math.round(ent[0][1]-trialT0),key2:ent[1][0],key2_ms:Math.round(on),onset_ms:Math.round(on),async_ms:Math.round(ent[1][1]-ent[0][1]),interval_ms:last==null?'':Math.round(on-last),interval_type:(B.phase==='practice'||pos===0)?'':(pos%2===1?'within':'between'),correct:ok?1:0,trial_complete:'',trial_correct:'',n_errors:'',mt_ms:'',feedback:S.fb,session_id:S.session,app:APP,time:new Date().toISOString()});
+      if(first==null) first=on; last=on; return on; };
+    const finish=async complete=>{ if(done) return; done=true; onChord=null;
+      const mt=last!=null&&first!=null?Math.round(last-first):'';
+      if(!complete) rows.push({participant:S.pid,condition:S.cond,sound:S.sound?'on':'off',mapping:S.map,day:S.day,phase:B.phase,block:B.block,attempt:S.attempt,block_complete:'',trial:tno,item:t.item,cue:t.cue,cued:t.cue==='full'?1:0,pos:pos+1,cued_pos:'',target:t.targets[pos]??'',target_keys:'',pressed_keys:'(skip)',correct:0,feedback:S.fb,session_id:S.session,app:APP,time:new Date().toISOString()});
+      rows.forEach(r=>{ r.trial_complete=complete?1:0; r.trial_correct=(complete&&errs===0)?1:0; r.n_errors=errs; r.mt_ms=mt; });
+      // 試行の最後にまとめて正誤を表示（各位置の丸を緑＝正解／赤＝間違い／空＝未入力）
+      const d=$('dots').children; for(let i=0;i<d.length;i++){ d[i].classList.remove('now','done'); if(i<okArr.length) d[i].classList.add(okArr[i]?'ok':'ng'); }
+      $('fbx').textContent = !complete?'飛ばしました':(errs===0?'○ 全部正解':`× ${errs}か所 間違い`); $('fbx').className = (complete&&errs===0)?'ok':'ng';
+      await sleep(errs===0&&complete?900:1500);
+      resolve(rows); };
+    $('skipBtn').onclick=()=>finish(false);
+    onChord=(name,keys,ent)=>{
+      if(done) return; const ok=name===t.targets[pos]; rec(name,keys,ent,ok);
+      okArr.push(ok); if(!ok) errs++;
+      const d=$('dots').children; d[pos]?.classList.remove('now'); d[pos]?.classList.add('done'); pos++; d[pos]?.classList.add('now');
+      if(pos>=n) finish(true);
+    };
+  });
+}
+
+// ---------------- screens & admin ----------------
+function show(id){ for(const s of ['home','admin','task']) $(s).classList.toggle('hide',s!==id); }
+$('adminBtn').onclick=()=>{ const pid=$('pid').value.normalize('NFKC').trim(); const p=pid?P(pid):{cond:'',forceDay:''};
+  $('audioInfo').textContent=audioStatus(); $('condSel').value=p.cond||''; $('condSel').disabled=FIXED!=null; $('daySel').value=p.forceDay||''; $('gasUrl').value=cfg.gas||''; $('adminMsg').textContent=''; $('csvOut').classList.add('hide'); show('admin'); };
+$('adminSave').onclick=()=>{ const pid=$('pid').value.normalize('NFKC').trim();
+  cfg.gas=$('gasUrl').value.trim(); ls.set(APP+':cfg',cfg);
+  if(pid){ const p=P(pid); p.cond=$('condSel').value; p.forceDay=$('daySel').value; saveP(pid,p); }
+  show('home'); refreshHome(); flush(); };
+$('testBtn').onclick=async()=>{ const u=$('gasUrl').value.trim(); if(!u){ $('adminMsg').textContent='URLを入れてください'; return; }
+  try{ const r=await fetch(u+(u.includes('?')?'&':'?')+'ping=1'); const t=await r.text(); $('adminMsg').textContent=t.includes('ok')?'接続できました':'応答がありましたが内容が想定と違います'; }
+  catch(e){ $('adminMsg').textContent='応答を確認できませんでした（送信だけはできる場合があります）'; } };
+$('resendBtn').onclick=()=>{ cfg.gas=$('gasUrl').value.trim(); ls.set(APP+':cfg',cfg); flush().then(()=>{ $('adminMsg').textContent=queue.length?`未送信 ${queue.length} 件`:'未送信はありません'; }); };
+function csvFor(pid){ return COLS.join(',')+'\n'+toCSV(allRows(pid)); }
+$('dlBtn').onclick=()=>{ const pid=$('pid').value.normalize('NFKC').trim(); if(!pid) return; const blob=new Blob(['﻿'+csvFor(pid)],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`chord_main_${pid}_all.csv`; document.body.appendChild(a); a.click(); a.remove(); };
+$('copyBtn').onclick=async()=>{ const pid=$('pid').value.normalize('NFKC').trim(); if(!pid) return; const t=csvFor(pid); $('csvOut').value=t; $('csvOut').classList.remove('hide'); try{ await navigator.clipboard.writeText(t); $('adminMsg').textContent='コピーしました'; }catch(e){ $('csvOut').select(); $('adminMsg').textContent='表示された文字をコピーしてください'; } };
+$('clearBtn').onclick=()=>{ const pid=$('pid').value.normalize('NFKC').trim(); if(!pid) return;
+  if($('clearBtn').dataset.arm!=='1'){ $('clearBtn').dataset.arm='1'; $('clearBtn').textContent='もう一度押すと消えます'; return; }
+  ls.del(APP+':p:'+pid); ls.del(APP+':rows:'+pid); ls.del(APP+':resume:'+pid); $('clearBtn').dataset.arm=''; $('clearBtn').textContent='この参加者の端末データを消す'; $('adminMsg').textContent='消しました'; };
+
+if(FIXED!=null){ $('condNote').textContent='（このページは群'+FIXED+'用に固定されています）'; }
+refreshHome(); flush();
+}
+</script>
+</body>
+</html>
