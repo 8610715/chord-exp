@@ -122,6 +122,34 @@ textarea{width:100%;min-height:120px;font:12px/1.4 ui-monospace,Menlo,monospace;
 .acc{border-collapse:collapse;margin:8px auto 14px;font-size:16px}.acc th,.acc td{padding:4px 12px;text-align:left;border-bottom:1px solid var(--line)}.acc .big td b{font-size:26px}
 .keymap{border-collapse:collapse;margin:6px 0;font-size:14px}.keymap th,.keymap td{border:1px solid var(--line);padding:3px 8px;text-align:center}.keymap th{background:var(--line)}.ngc{color:var(--ng)}
 #pause h2{margin:0 0 8px}
+@media (max-height:520px){
+  #pause{padding:8px 16px;place-items:start center}
+  #pause>div{max-width:min(1000px,100%)}
+  #pause h2{font-size:17px;margin:0 32px 4px}
+  #pause .sub{font-size:13.5px;line-height:1.4}
+  #pause p{margin:4px 0}
+  .steps{columns:2;column-gap:28px;font-size:13px;line-height:1.4;margin:4px 0 8px}
+  .steps li{break-inside:avoid;margin:0 0 4px}
+  .keymap{font-size:12px;margin:3px 0}.keymap th,.keymap td{padding:1px 6px}
+  .acc{margin:4px auto 6px}.acc .big td b{font-size:22px}
+}
+/* 練習画面：系列の4チャンクが横1列に収まるよう、画面幅に合わせて縮める（スクロールさせない） */
+#cue{flex-wrap:nowrap;gap:clamp(6px,1.6vw,14px)}
+.chunk{gap:clamp(2px,.6vw,4px)}
+.diags{gap:clamp(3px,.6vw,6px)}
+.dg{gap:clamp(2px,.35vw,3px);padding:clamp(3px,.5vw,4px) clamp(3px,.7vw,6px)}
+.dg i{width:clamp(7px,1.3vw,11px);height:clamp(7px,1.3vw,11px);border-width:clamp(1px,.18vw,1.5px)}
+@media (max-height:520px){
+  #task{grid-template-rows:minmax(0,1fr) auto minmax(110px,40dvh);gap:6px;padding:6px max(6px,env(safe-area-inset-right)) 6px max(6px,env(safe-area-inset-left))}
+  #stand{padding:6px 10px}
+  #msg{margin:2px 0}
+  .sym{font-size:clamp(22px,4.2vw,36px)}
+  #dots b{width:14px;height:14px}
+  #skipBtn{min-height:36px;padding:4px 12px}
+}
+#pBtn{position:sticky;bottom:6px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+/* 試行と試行のあいだ（正誤の表示中）は鍵盤が反応しない */
+#pad.off .k{opacity:.45}
 #quitBtn{display:none;position:fixed;top:calc(env(safe-area-inset-top) + 6px);right:calc(env(safe-area-inset-right) + 8px);z-index:20;min-height:36px;padding:4px 12px;font-size:14px;background:var(--bg);color:var(--ink);opacity:.85}
 body.running #quitBtn{display:block}
 #ask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:30;padding:16px}
@@ -219,11 +247,12 @@ function playChord(name){
 }
 
 // ---------------- keypad（予備実験 版3 と同じ規則） ----------------
-const pad=$('pad'); let held=new Map(), locked=false, commitTimer=null, onChord=null, trialT0=0;
+const pad=$('pad'); let held=new Map(), locked=false, commitTimer=null, onChord=null, trialT0=0, accepting=false;
+function setAccept(on){ accepting=on; pad.classList.toggle('off',!on); if(!on){ held.forEach((_,n)=>keyEl(n)?.classList.remove('down')); held.clear(); locked=false; if(commitTimer){clearTimeout(commitTimer);commitTimer=null;} } }
 for(let i=1;i<=5;i++){ const k=document.createElement('div'); k.className='k'; k.dataset.n=i; k.textContent=i; pad.appendChild(k); }
 const keyEl = n => pad.querySelector(`.k[data-n="${n}"]`);
 function down(n){
-  if(locked||held.has(n)) return;
+  if(!accepting||locked||held.has(n)) return; // 試行の最後の入力のあと、次の試行が始まるまでは反応しない
   held.set(n,performance.now()); keyEl(n)?.classList.add('down');
   if(held.size>=2 && !commitTimer){ commitTimer=setTimeout(()=>{ commitTimer=null; if(held.size<2) return; // 1本だけのタッチは無視
       const ent=[...held.entries()].sort((a,b)=>a[1]-b[1]).slice(0,2); locked=true; // 確定後の余分なタッチは無視
@@ -394,11 +423,11 @@ function runTrial(B,t,tno){
     $('msg').innerHTML=c.msg; $('cue').innerHTML=c.html;
     $('dots').innerHTML=Array.from({length:n},(_,i)=>`<b class="${i===0?'now':''}"></b>`).join('');
     $('fbx').textContent=''; $('fbx').className='';
-    let pos=0, errs=0, last=null, first=null, done=false; const okArr=[]; trialT0=performance.now();
+    let pos=0, errs=0, last=null, first=null, done=false; const okArr=[]; trialT0=performance.now(); setAccept(true);
     const rec=(name,keys,ent,ok)=>{ const now=performance.now(); const on=ent[1][1]-trialT0;
       rows.push({participant:S.pid,condition:S.cond,sound:S.sound?'on':'off',mapping:S.map,day:S.day,phase:B.phase,block:B.block,attempt:S.attempt,block_complete:'',trial:tno,item:t.item,cue:t.cue,cued:t.cue==='full'?1:0,pos:pos+1,cued_pos:c.cuedPos.includes(pos+1)?1:0,target:t.targets[pos],target_keys:keysOf(t.targets[pos]),pressed_keys:keys.join('+'),key1:ent[0][0],key1_ms:Math.round(ent[0][1]-trialT0),key2:ent[1][0],key2_ms:Math.round(on),onset_ms:Math.round(on),async_ms:Math.round(ent[1][1]-ent[0][1]),interval_ms:last==null?'':Math.round(on-last),interval_type:(B.phase==='practice'||pos===0)?'':(pos%2===1?'within':'between'),correct:ok?1:0,trial_complete:'',trial_correct:'',n_errors:'',mt_ms:'',feedback:S.fb,session_id:S.session,app:APP,time:new Date().toISOString()});
       if(first==null) first=on; last=on; return on; };
-    const finish=async complete=>{ if(done) return; done=true; onChord=null;
+    const finish=async complete=>{ if(done) return; done=true; onChord=null; setAccept(false);
       const mt=last!=null&&first!=null?Math.round(last-first):'';
       if(!complete) rows.push({participant:S.pid,condition:S.cond,sound:S.sound?'on':'off',mapping:S.map,day:S.day,phase:B.phase,block:B.block,attempt:S.attempt,block_complete:'',trial:tno,item:t.item,cue:t.cue,cued:t.cue==='full'?1:0,pos:pos+1,cued_pos:'',target:t.targets[pos]??'',target_keys:'',pressed_keys:'(skip)',correct:0,feedback:S.fb,session_id:S.session,app:APP,time:new Date().toISOString()});
       rows.forEach(r=>{ r.trial_complete=complete?1:0; r.trial_correct=(complete&&errs===0)?1:0; r.n_errors=errs; r.mt_ms=mt; });
