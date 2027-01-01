@@ -409,6 +409,8 @@ async function runBlocks(){
   // 日の終了
   ls.del(APP+':resume:'+S.pid);
   const p=P(S.pid); p.days[S.day]={done:true,date:todayStr(),at:new Date().toISOString()}; p.forceDay=''; saveP(S.pid,p);
+  // 実施スケジュール表に自動でチェックを付けるための知らせ（データの後に送る）
+  queue.push({type:'day_done',group:p.cond||FIXED||0,participant:S.pid,day:S.day,time:new Date().toISOString()}); ls.set(APP+':queue',queue); flush();
   try{ localStorage.setItem('pilot:done:main','1'); }catch(e){}
   running=false; document.body.classList.remove('running');
   const acc=accuracyHTML(dayAccuracy(S.pid,S.day));
